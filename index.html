@@ -21,71 +21,102 @@ pre{background:var(--cd);border:1px solid var(--ln);padding:14px;overflow-x:auto
 .fig{color:var(--mu);font-size:14px;text-align:center;margin:0 0 18px}
 .prompt{position:relative}
 .prompt button{font:13px sans-serif;background:var(--bg);color:var(--fg);border:1px solid var(--ln);padding:4px 10px;cursor:pointer;display:block;margin-left:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.4}
+th,td{border:1px solid var(--ln);padding:6px 8px;vertical-align:top;text-align:left}
+th{background:var(--cd)}
+.tw{overflow-x:auto;margin:4px 0 6px}
+.cap{font-size:14px;color:var(--mu);margin:16px 0 4px}
 </style></head><body><main>
 <header><h1>Sistema de auditoría de código generado con inteligencia artificial</h1>
 <p class="meta">Anthony Josué Erazo Llacsahuanga · Ingeniería de Sistemas, FIIS-UNI · Laboratorio de buenas prácticas de programación</p></header>
 <nav><ol>
-<li><a href="#problema">Planteamiento del problema</a></li>
+<li><a href="#problema">Introducción y planteamiento del problema</a></li>
 <li><a href="#fundamento">Fundamento teórico</a></li>
 <li><a href="#autoria">Identificación del código generado con IA</a></li>
 <li><a href="#errores">Verificación de errores y vulnerabilidades</a></li>
 <li><a href="#practicas">Verificación de malas prácticas</a></li>
 <li><a href="#propuesta">Propuesta: sistema de auditoría, arquitectura y diagramas</a></li>
 <li><a href="#demo">Demostración</a></li>
+<li><a href="#conclusiones">Conclusiones</a></li>
 <li><a href="#referencias">Referencias</a></li></ol></nav>
 
-<article id="problema"><h2>1. Planteamiento del problema</h2>
-<p>La inteligencia artificial generativa reduce el tiempo de construcción del software. El producto generado suele funcionar: se ejecuta, carga datos y registra información. Ese funcionamiento no demuestra que el código tenga calidad, porque los defectos pueden estar en la codificación o en la arquitectura.</p>
-<p>Se propone un sistema de auditoría que revisa un código para estimar si fue generado con IA y verificar su calidad. El sistema responde las tres preguntas del laboratorio:</p>
+<article id="problema"><h2>1. Introducción y planteamiento del problema</h2>
+<h3>1.1. Contexto</h3>
+<p>La generación de código con modelos de lenguaje forma parte de la práctica habitual del desarrollo de software. Asistentes como GitHub Copilot y los modelos de propósito general producen funciones completas a partir de una descripción en lenguaje natural, lo que reduce el tiempo de construcción. El código obtenido suele compilar y responder en los casos comunes. Ese funcionamiento no equivale a calidad, porque los defectos pueden estar en la codificación, en el manejo de errores, en la seguridad o en la arquitectura.</p>
+<p>Dos estudios muestran la necesidad de revisar el código generado. Pearce y otros evaluaron GitHub Copilot en 89 escenarios y encontraron que cerca del 40 % de los programas generados era vulnerable [1]. Perry y otros realizaron un estudio con usuarios y observaron que quienes disponían de un asistente basado en el modelo codex-davinci-002 escribieron código significativamente menos seguro que quienes no lo tenían, y que además tendían a creer que su código era seguro [5]. Ambos resultados corresponden a herramientas, tareas y fechas concretas, por lo que no se extienden como porcentaje a cualquier asistente actual.</p>
+<h3>1.2. Problema</h3>
+<p>El laboratorio plantea tres preguntas sobre un código fuente:</p>
 <ol><li>¿Cómo se identifica si fue generado con IA?</li><li>¿Cómo se verifica que no tiene errores ni vulnerabilidades?</li><li>¿Cómo se verifica que no tiene malas prácticas de programación?</li></ol>
-<p>Como antecedente de seguridad, Pearce y otros evaluaron GitHub Copilot en 89 escenarios y encontraron que cerca del 40 % de los programas generados era vulnerable [1]. El resultado corresponde a la herramienta y a los escenarios evaluados en ese estudio, de 2021, y no se puede extender como porcentaje a cualquier asistente actual.</p></article>
-
+<p>Cada pregunta se resuelve con técnicas distintas y con un grado de certeza distinto: la primera admite solo una estimación, la segunda se apoya en pruebas reproducibles y la tercera en la comparación con criterios definidos. Se requiere, por tanto, un procedimiento que integre las tres verificaciones y que indique en cada resultado qué tan seguro es.</p>
+<h3>1.3. Objetivos</h3>
+<p><b>Objetivo general.</b> Proponer el diseño de un sistema de auditoría de código generado con inteligencia artificial que responda las tres preguntas del laboratorio.</p>
+<p><b>Objetivos específicos.</b></p>
+<ul><li>Describir el fundamento teórico de las buenas prácticas, los errores, las vulnerabilidades y la calidad del software.</li>
+<li>Definir los métodos para estimar la autoría, detectar errores y vulnerabilidades e identificar malas prácticas.</li>
+<li>Diseñar la arquitectura del sistema y sus diagramas de flujo, de secuencia y de flujo de datos.</li>
+<li>Aplicar los criterios de la propuesta a un programa de prueba y presentar los resultados.</li></ul>
+<h3>1.4. Alcance y limitaciones</h3>
+<ul><li>La solución se presenta como diseño. El software no está construido.</li>
+<li>La demostración usa un único programa en Java, de unas 50 líneas, por lo que no mide la precisión del sistema sobre otros códigos.</li>
+<li>La autoría del código solo se puede estimar a partir de indicios y no se afirma como un hecho.</li>
+<li>El análisis se limita a un fragmento aislado. No evalúa la arquitectura de un proyecto completo.</li></ul></article>
 <article id="fundamento"><h2>2. Fundamento teórico</h2>
-<h3>Buena práctica de programación</h3>
+<h3>2.1. Buena práctica de programación</h3>
 <p>Es un consenso construido durante años por la comunidad de programadores, que primero prueba y luego valida que una técnica es mejor que otra: más limpia y con menos riesgos. Un ejemplo es elegir un algoritmo de ordenamiento eficiente, como quicksort, en lugar del método de la burbuja cuando el volumen de datos es grande. En bases de datos ocurre lo mismo al crear un índice acorde con la consulta.</p>
-<h3>Error, vulnerabilidad y mala práctica</h3>
-<ul>
-<li><b>Error:</b> el programa no cumple el comportamiento esperado. Se demuestra con una entrada, un resultado esperado y un resultado obtenido.</li>
-<li><b>Vulnerabilidad:</b> debilidad que un tercero puede aprovechar. El catálogo CWE asigna un identificador a cada tipo de debilidad [2].</li>
-<li><b>Mala práctica:</b> forma de escribir el código que aumenta el riesgo o el costo de mantenerlo, aunque el resultado sea correcto.</li></ul>
 <p>La buena práctica no consiste solo en encontrar un error. Consiste en reconocer una mala práctica y reemplazarla por una buena.</p>
-<h3>Código basura</h3>
-<p>Es el código que no aporta valor, por ejemplo un método creado solo para ejecutar <code>j++</code>. Aunque funcione, debe inventariarse, documentarse, mantenerse y pasar a producción, por lo que genera trabajo sin beneficio.</p>
-<h3>Modelo de calidad</h3>
-<p>La norma ISO/IEC 25010:2023 define un modelo de calidad del producto con nueve características [3]. Para esta revisión interesan la adecuación funcional (que el resultado sea correcto), la fiabilidad, la seguridad y la mantenibilidad. Esta última es la que se ve afectada por el código basura.</p></article>
-
+<h3>2.2. Terminología</h3>
+<p>Los términos siguientes se usan con un sentido preciso a lo largo del documento. Cuando el contexto lo aclara, la palabra <i>error</i> se emplea como término general para defecto o falla.</p>
+<p class="cap"><b>Tabla 1.</b> Términos y ejemplos tomados del programa de prueba</p><div class="tw"><table><thead><tr><th>Término</th><th>Definición</th><th>Cómo se demuestra</th><th>Ejemplo en el caso</th></tr></thead><tbody><tr><td>Defecto</td><td>Imperfección en el código que puede producir una falla.</td><td>Se señala la instrucción y se explica por qué es incorrecta.</td><td>La suma se calcula en <code>int</code> antes de aplicar el límite.</td></tr><tr><td>Falla</td><td>Comportamiento observable distinto del esperado.</td><td>Entrada, resultado esperado y resultado obtenido.</td><td>Con 2147483647 y 1 el programa muestra −100 en lugar de 100.</td></tr><tr><td>Vulnerabilidad</td><td>Debilidad que un tercero puede aprovechar.</td><td>Se asocia a un identificador CWE y a un escenario de explotación.</td><td>Consulta SQL armada por concatenación (CWE-89), caso de referencia que no aparece en el programa de prueba.</td></tr><tr><td>Mala práctica</td><td>Forma de escribir el código que aumenta el riesgo o el costo de mantenerlo, aunque el resultado sea correcto.</td><td>Se compara con un criterio definido.</td><td><code>catch</code> genérico y vacío.</td></tr><tr><td>Código basura</td><td>Código que no aporta valor funcional.</td><td>Se comprueba que nunca se invoca o que su resultado no se usa.</td><td>El método <code>addOne</code>, que reemplaza al operador <code>++</code>.</td></tr></tbody></table></div>
+<h3>2.3. Catálogos de debilidades</h3>
+<p>El catálogo <i>Common Weakness Enumeration</i> (CWE) asigna un identificador a cada tipo de debilidad del software y permite nombrar los hallazgos con un vocabulario común [2]. Los identificadores usados en este documento son los siguientes:</p>
+<p class="cap"><b>Tabla 2.</b> Identificadores CWE usados en el documento</p><div class="tw"><table><thead><tr><th>CWE</th><th>Nombre</th><th>Dominio de calidad</th><th>Aparece en</th></tr></thead><tbody><tr><td>CWE-190</td><td>Integer Overflow or Wraparound</td><td>Fiabilidad y seguridad</td><td>Programa de prueba</td></tr><tr><td>CWE-252</td><td>Unchecked Return Value</td><td>Fiabilidad</td><td>Programa de prueba</td></tr><tr><td>CWE-396</td><td>Declaration of Catch for Generic Exception</td><td>Mantenibilidad</td><td>Programa de prueba</td></tr><tr><td>CWE-1069</td><td>Empty Exception Block</td><td>Fiabilidad</td><td>Programa de prueba</td></tr><tr><td>CWE-561</td><td>Dead Code</td><td>Mantenibilidad</td><td>Programa de prueba</td></tr><tr><td>CWE-563</td><td>Assignment to Variable without Use</td><td>Mantenibilidad</td><td>Programa de prueba</td></tr><tr><td>CWE-798</td><td>Use of Hard-coded Credentials</td><td>Seguridad</td><td>Reglas del sistema</td></tr><tr><td>CWE-89</td><td>SQL Injection</td><td>Seguridad</td><td>Reglas del sistema</td></tr></tbody></table></div>
+<p>El proyecto OWASP publica además la lista <i>Top 10</i> de riesgos de seguridad en aplicaciones web. La edición de 2021 contiene diez categorías: A01 Broken Access Control, A02 Cryptographic Failures, A03 Injection, A04 Insecure Design, A05 Security Misconfiguration, A06 Vulnerable and Outdated Components, A07 Identification and Authentication Failures, A08 Software and Data Integrity Failures, A09 Security Logging and Monitoring Failures y A10 Server-Side Request Forgery [6]. Las reglas de seguridad del sistema se relacionan con ella de la forma siguiente:</p>
+<p class="cap"><b>Tabla 3.</b> Relación entre las reglas de seguridad del sistema y OWASP Top 10:2021</p><div class="tw"><table><thead><tr><th>Categoría OWASP</th><th>Regla del sistema</th><th>CWE</th></tr></thead><tbody><tr><td>A03 Injection</td><td>Detección de consultas SQL formadas por concatenación de texto.</td><td>CWE-89</td></tr><tr><td>A07 Identification and Authentication Failures</td><td>Detección de credenciales escritas en el código.</td><td>CWE-798</td></tr></tbody></table></div>
+<h3>2.4. Código basura y deuda técnica</h3>
+<p>Un <i>code smell</i> es un síntoma en el código que indica un problema de diseño o de mantenimiento, sin que sea necesariamente un error [10]. El código basura es un caso particular: instrucciones, variables o métodos que no cambian el resultado del programa. Aunque funcione, ese código debe inventariarse, documentarse, mantenerse y pasar a producción, de modo que genera trabajo sin beneficio.</p>
+<p>La metáfora de la deuda técnica, propuesta por Cunningham, compara las decisiones de diseño apresuradas con una deuda cuyos intereses se pagan en cada cambio posterior [11]. SonarQube la define como el tiempo estimado para corregir los problemas de mantenibilidad y los <i>code smells</i> [9].</p>
+<p>SonarQube clasifica los hallazgos en cuatro tipos, que el sistema propuesto adopta como base para su informe [9]:</p>
+<p class="cap"><b>Tabla 4.</b> Tipos de reglas en la documentación de SonarQube</p><div class="tw"><table><thead><tr><th>Tipo</th><th>Dominio</th><th>Descripción</th></tr></thead><tbody><tr><td>Bug</td><td>Fiabilidad</td><td>Código que puede producir un comportamiento incorrecto.</td></tr><tr><td>Vulnerability</td><td>Seguridad</td><td>Problema de seguridad que representa una puerta de entrada para un atacante.</td></tr><tr><td>Code smell</td><td>Mantenibilidad</td><td>Problema que dificulta entender o modificar el código.</td></tr><tr><td>Security hotspot</td><td>Seguridad</td><td>Código sensible a la seguridad que requiere revisión manual para decidir si hay una vulnerabilidad.</td></tr></tbody></table></div>
+<h3>2.5. Modelo de calidad ISO/IEC 25010:2023</h3>
+<p>La norma define un modelo de calidad del producto con nueve características, cada una dividida en subcaracterísticas [3]. La edición de 2023 incorpora la seguridad funcional (<i>safety</i>), la capacidad de interacción y la flexibilidad. La tabla indica cuáles evalúa una auditoría de un fragmento de código.</p>
+<p class="cap"><b>Tabla 5.</b> Características de calidad de ISO/IEC 25010:2023 y su relación con la auditoría</p><div class="tw"><table><thead><tr><th>Característica</th><th>Qué describe</th><th>Relación con la auditoría</th></tr></thead><tbody><tr><td>Adecuación funcional</td><td>Que el producto cumpla las necesidades declaradas: completitud, corrección y pertinencia de las funciones.</td><td>Se evalúa: el resultado se compara con el requisito.</td></tr><tr><td>Eficiencia de desempeño</td><td>Uso de tiempo y recursos.</td><td>Se limita: el entorno de pruebas impone límites de tiempo y memoria.</td></tr><tr><td>Compatibilidad</td><td>Coexistencia e intercambio de información con otros productos.</td><td>No se evalúa en un fragmento aislado.</td></tr><tr><td>Capacidad de interacción</td><td>Facilidad con que las personas usan el producto.</td><td>No se evalúa.</td></tr><tr><td>Fiabilidad</td><td>Funcionamiento correcto en condiciones definidas, tolerancia a fallos.</td><td>Se evalúa: manejo de excepciones y de entradas no válidas.</td></tr><tr><td>Seguridad</td><td>Protección de la información y de las funciones frente a accesos no autorizados.</td><td>Se evalúa: vulnerabilidades y su identificador CWE.</td></tr><tr><td>Mantenibilidad</td><td>Facilidad para analizar, modificar y probar el producto.</td><td>Se evalúa: código basura, nombres, complejidad y formato.</td></tr><tr><td>Flexibilidad</td><td>Capacidad de adaptarse a otros entornos.</td><td>No se evalúa.</td></tr><tr><td>Seguridad funcional</td><td>Que el producto no ponga en riesgo a personas, bienes o el entorno.</td><td>No se evalúa.</td></tr></tbody></table></div>
+<h3>2.6. Complejidad ciclomática</h3>
+<p>McCabe propuso en 1976 una medida de complejidad basada en el grafo de flujo de control de un programa, que corresponde al número de caminos linealmente independientes [8]. En un programa estructurado con una entrada y una salida equivale al número de puntos de decisión más uno. McCabe recomendó dividir los módulos cuya complejidad supera 10. En este documento se cuenta como punto de decisión cada <code>if</code>, operador ternario, ciclo, <code>case</code> y bloque <code>catch</code>. La medida sirve en la auditoría como indicador de mantenibilidad y como cota del número de casos de prueba necesarios para recorrer todos los caminos de un método.</p>
+<h3>2.7. Técnicas de verificación</h3>
+<p class="cap"><b>Tabla 6.</b> Técnicas de verificación utilizadas en el sistema</p><div class="tw"><table><thead><tr><th>Técnica</th><th>Qué detecta</th><th>Limitación</th><th>Aplicación en el sistema</th></tr></thead><tbody><tr><td>Compilación con advertencias</td><td>Errores de sintaxis y de tipos, y algunos usos riesgosos.</td><td>Un programa que compila puede ser incorrecto.</td><td><code>javac -Xlint:all</code> antes del análisis.</td></tr><tr><td>Análisis estático</td><td>Patrones de error, vulnerabilidades conocidas y malas prácticas, sin ejecutar el código.</td><td>Produce falsos positivos y no conoce el requisito.</td><td>Analizador estático con reglas por lenguaje.</td></tr><tr><td>Pruebas con valores límite</td><td>Fallas en los extremos de los rangos y con entradas no válidas.</td><td>Demuestran la presencia de defectos, no su ausencia.</td><td>Entorno aislado de pruebas.</td></tr><tr><td>Revisión de código con IA</td><td>Diferencias entre el código y el requisito, y problemas que no tienen regla.</td><td>Puede equivocarse o inventar hallazgos.</td><td>Prompts 1, 2 y 3, con evidencia obligatoria.</td></tr><tr><td>Revisión por una persona</td><td>Cualquiera de los anteriores, con criterio y conocimiento del contexto.</td><td>Es lenta y depende del revisor.</td><td>Validación final del informe.</td></tr></tbody></table></div>
+<p>El análisis de valores límite consiste en probar los extremos de cada rango válido y los valores contiguos. Si el requisito limita el resultado al intervalo de −100 a 100, se prueban −101, −100, 100 y 101, además de los límites del tipo de dato, porque el defecto aparece donde el comportamiento cambia.</p></article>
 <article id="autoria"><h2>3. Identificación del código generado con IA</h2>
-<p>El código no contiene una marca que pruebe quién lo escribió. Lo que se puede obtener es una estimación basada en indicios. Suh y otros evaluaron detectores de contenido generado con IA y concluyeron que su desempeño sobre código fuente es bajo y no generaliza lo suficiente para usarlos en la práctica. El mejor modelo que propusieron alcanzó un F1 de 82,55, por lo que también se equivoca [4].</p>
-<h3>Indicios que se pueden revisar</h3>
-<ul>
-<li>Nombres de variables en inglés dentro de un proyecto cuyo equipo trabaja en español.</li>
-<li>Estilo muy uniforme y comentarios que repiten lo que el código ya dice.</li>
-<li>Comentarios que prometen algo que el código no cumple.</li>
-<li>Funciones o validaciones genéricas que el requisito no necesita.</li>
-</ul>
-<p>Ningún indicio es concluyente. Una persona puede programar en inglés por norma de su empresa, y un código generado con IA se puede pedir en español. Por eso el resultado se expresa como nivel de indicios (bajo, medio o alto), junto con la evidencia y las explicaciones alternativas. Cuando existe, la información del proceso (historial de versiones, conversaciones con el asistente y la explicación del autor) aporta evidencia que el texto del código no contiene.</p></article>
-
+<h3>3.1. Alcance de la identificación</h3>
+<p>El código no contiene una marca que pruebe quién lo escribió. Lo que se puede obtener es una estimación basada en indicios. Por esa razón el sistema no emite un veredicto de autoría: entrega un nivel de indicios, la evidencia que lo sustenta y las explicaciones alternativas.</p>
+<h3>3.2. Enfoques posibles</h3>
+<p class="cap"><b>Tabla 7.</b> Enfoques para estimar si un código fue generado con IA</p><div class="tw"><table><thead><tr><th>Enfoque</th><th>Descripción</th><th>Ventaja</th><th>Limitación</th></tr></thead><tbody><tr><td>Indicios de estilo</td><td>Revisión de nombres, comentarios, estructura y relación con el requisito.</td><td>Explicable: cada indicio se señala en una línea.</td><td>Un estilo uniforme también lo produce una persona.</td></tr><tr><td>Detectores automáticos</td><td>Modelos entrenados para clasificar código como humano o generado.</td><td>Se aplican a gran escala.</td><td>Suh y otros concluyen que su desempeño sobre código es bajo; el mejor modelo propuesto alcanzó un F1 de 82,55 [4].</td></tr><tr><td>Marcas de agua del proveedor</td><td>Patrones que el proveedor del modelo inserta al generar.</td><td>Permiten una verificación objetiva.</td><td>Requieren la cooperación del proveedor y se pierden si el código se reescribe.</td></tr><tr><td>Evidencia de proceso</td><td>Historial de versiones, conversaciones con el asistente, explicación del autor.</td><td>Aporta información que el texto del código no contiene.</td><td>Depende de que el autor o la organización la conserve.</td></tr></tbody></table></div>
+<p>El sistema propuesto usa el primer enfoque, porque es el único que entrega una justificación revisable. Los otros tres se consideran complementos cuando están disponibles.</p>
+<h3>3.3. Indicadores y su interpretación</h3>
+<p class="cap"><b>Tabla 8.</b> Indicadores de generación con IA, explicación alternativa y peso propuesto</p><div class="tw"><table><thead><tr><th>Indicador</th><th>Cómo se verifica</th><th>Explicación alternativa</th><th>Peso</th></tr></thead><tbody><tr><td>Nombres y comentarios en un idioma distinto al del equipo</td><td>Comparación con las convenciones del proyecto.</td><td>La empresa o la asignatura exige programar en inglés.</td><td>Bajo</td></tr><tr><td>Estilo muy uniforme</td><td>Revisión de formato y nombres en todo el archivo.</td><td>Uso de un formateador automático.</td><td>Bajo</td></tr><tr><td>Comentarios que repiten lo que dice el nombre del método</td><td>Comparación entre comentario e instrucción.</td><td>Comentar todo por norma del curso.</td><td>Medio</td></tr><tr><td>Comentarios que prometen algo que el código no cumple</td><td>Lectura del comentario frente al comportamiento.</td><td>Comentario desactualizado tras un cambio.</td><td>Medio</td></tr><tr><td>Métodos o validaciones que el requisito no necesita</td><td>Comparación con el requisito.</td><td>Código reutilizado de otro proyecto.</td><td>Medio</td></tr><tr><td>Texto propio de un asistente, como frases de cortesía o emojis dentro del código</td><td>Búsqueda de expresiones características.</td><td>Copia de un tutorial.</td><td>Alto</td></tr></tbody></table></div>
+<p>Los pesos son un criterio propuesto, pendiente de validación con un conjunto de códigos de origen conocido. El nivel de indicios se determina así:</p>
+<p class="cap"><b>Tabla 9.</b> Criterio propuesto para el nivel de indicios</p><div class="tw"><table><thead><tr><th>Nivel</th><th>Condición</th></tr></thead><tbody><tr><td>Bajo</td><td>Ningún indicio de peso medio o alto.</td></tr><tr><td>Medio</td><td>Al menos un indicio de peso medio, o dos de peso bajo.</td></tr><tr><td>Alto</td><td>Al menos un indicio de peso alto, o tres indicios de peso medio.</td></tr></tbody></table></div>
+<h3>3.4. Falsos positivos y redacción del resultado</h3>
+<p>Cualquier indicio admite una explicación distinta de la generación con IA. Un estudiante que programa en inglés o un equipo con normas de comentarios obligatorios produce los mismos indicios. Por eso el informe redacta el resultado como “los indicios son compatibles con generación mediante IA” y adjunta las explicaciones alternativas. El informe no usa expresiones como “fue generado por IA”, y el nivel de indicios no debe emplearse como única base de una sanción o de una calificación.</p></article>
 <article id="errores"><h2>4. Verificación de errores y vulnerabilidades</h2>
-<p>No es posible garantizar por completo que un software no tenga errores. Las pruebas permiten demostrar que hay defectos, pero no que no queda ninguno. La verificación reduce el riesgo al combinar métodos distintos:</p>
-<ul>
-<li><b>Compilación con advertencias:</b> detecta errores de sintaxis, de tipos y algunos usos riesgosos.</li>
-<li><b>Análisis estático:</b> examina el código sin ejecutarlo. Herramientas como SonarQube (calidad y seguridad) y Checkmarx (seguridad) aplican reglas de forma automática.</li>
-<li><b>Pruebas con valores límite:</b> ejecutan el programa con los extremos de cada rango, entradas vacías y entradas no válidas.</li>
-<li><b>Revisión de código:</b> una persona, apoyada por IA, compara el código con el requisito.</li>
-</ul>
-<p>La respuesta de un modelo de IA es una hipótesis. Un hallazgo se acepta cuando se puede reproducir con una prueba o justificar con una regla conocida.</p></article>
-
+<h3>4.1. Alcance de la verificación</h3>
+<p>No es posible garantizar por completo que un software no tenga errores. Las pruebas permiten demostrar que hay defectos, pero no que no queda ninguno. La verificación reduce el riesgo al combinar métodos distintos, de modo que lo que uno no detecta pueda detectarlo otro. En el sistema propuesto el orden es el siguiente: compilación con advertencias, análisis estático, revisión con IA y pruebas con entradas diseñadas.</p>
+<h3>4.2. Diseño de pruebas con valores límite</h3>
+<p>Las entradas de prueba se derivan del requisito y de los límites del tipo de dato. Para un programa que suma dos enteros y limita el resultado entre −100 y 100, las clases de prueba son las siguientes:</p>
+<p class="cap"><b>Tabla 10.</b> Clases de prueba para el requisito de la demostración</p><div class="tw"><table><thead><tr><th>Clase</th><th>Entradas de ejemplo</th><th>Defecto que puede revelar</th></tr></thead><tbody><tr><td>Valores típicos</td><td>40 30</td><td>Errores de lógica en el caso normal.</td></tr><tr><td>Frontera del requisito</td><td>90 10, 90 11, −90 −10, −90 −11</td><td>Comparaciones mal planteadas en el límite.</td></tr><tr><td>Límites del tipo de dato</td><td>2147483647 1, −2147483648 −1</td><td>Desbordamiento de enteros (CWE-190).</td></tr><tr><td>Entrada no numérica</td><td>abc 50</td><td>Manejo de excepciones (CWE-396 y CWE-1069).</td></tr><tr><td>Entrada con espacios</td><td>&quot; 40 &quot; 30</td><td>Resultado ignorado de <code>trim()</code> (CWE-252).</td></tr><tr><td>Argumentos ausentes</td><td>40</td><td>Valores por omisión que ocultan la falta de datos.</td></tr></tbody></table></div>
+<h3>4.3. Clasificación de los hallazgos según su evidencia</h3>
+<p>La respuesta de un modelo de IA es una hipótesis. Cada hallazgo recibe un estado que indica cuánto respaldo tiene:</p>
+<p class="cap"><b>Tabla 11.</b> Estados de un hallazgo</p><div class="tw"><table><thead><tr><th>Estado</th><th>Criterio</th><th>Tratamiento en el informe</th></tr></thead><tbody><tr><td>Confirmado</td><td>Se reprodujo con una entrada, un resultado esperado y un resultado obtenido.</td><td>Se incluye con la entrada que lo reproduce.</td></tr><tr><td>Justificado</td><td>Corresponde a una regla o a un CWE conocido, sin reproducción.</td><td>Se incluye con la regla que lo respalda.</td></tr><tr><td>Por confirmar</td><td>El modelo lo sugiere sin una entrada o una razón verificable.</td><td>Se marca y requiere validación de una persona; si no se confirma, se descarta.</td></tr></tbody></table></div>
+<h3>4.4. Herramientas de referencia</h3>
+<p class="cap"><b>Tabla 12.</b> Herramientas de análisis que el sistema puede integrar</p><div class="tw"><table><thead><tr><th>Herramienta</th><th>Tipo</th><th>Qué aporta</th></tr></thead><tbody><tr><td>javac con la opción -Xlint:all</td><td>Compilador de Java</td><td>Advertencias del compilador sobre usos riesgosos.</td></tr><tr><td>SonarQube</td><td>Análisis estático de calidad y seguridad</td><td>Bugs, vulnerabilidades, <i>code smells</i> y puntos de seguridad a revisar [9].</td></tr><tr><td>Checkmarx</td><td>Análisis de seguridad de aplicaciones</td><td>Detección de vulnerabilidades en el código fuente.</td></tr><tr><td>SpotBugs</td><td>Análisis estático para Java</td><td>Patrones de error comunes en el código compilado.</td></tr><tr><td>PMD</td><td>Análisis estático para varios lenguajes</td><td>Variables y métodos sin uso, bloques vacíos y otras malas prácticas.</td></tr><tr><td>Checkstyle</td><td>Verificación de estilo para Java</td><td>Convenciones de formato, nombres y llaves.</td></tr></tbody></table></div>
+<p>La elección depende del lenguaje, la licencia y la infraestructura disponible. El sistema separa el analizador estático del resto de los componentes para poder reemplazarlo.</p></article>
 <article id="practicas"><h2>5. Verificación de malas prácticas</h2>
-<p>Se revisa el código contra una lista de criterios:</p>
-<ul>
-<li><b>Excepciones:</b> no capturar de forma genérica ni dejar el bloque <code>catch</code> vacío.</li>
-<li><b>Variables:</b> inicializarlas, usarlas y darles nombres que no confundan.</li>
-<li><b>Métodos:</b> respetar el tipo de retorno y no crear los que no aportan valor.</li>
-<li><b>Flujo:</b> eliminar bloques vacíos, comprobaciones redundantes y código inalcanzable.</li>
-<li><b>Formato y comentarios:</b> usar llaves y comentar la razón de una decisión, no repetir la instrucción.</li>
-<li><b>Diseño y seguridad:</b> validar entradas y evitar el acoplamiento innecesario.</li>
-</ul></article>
-
+<h3>5.1. Criterios de revisión</h3>
+<p>Se revisa el código contra una lista de criterios. Cada mala práctica se asocia con el riesgo que genera y con la práctica que la reemplaza.</p>
+<p class="cap"><b>Tabla 13.</b> Criterios de revisión de malas prácticas</p><div class="tw"><table><thead><tr><th>Categoría</th><th>Mala práctica</th><th>Riesgo</th><th>Buena práctica</th><th>Referencia</th></tr></thead><tbody><tr><td>Excepciones</td><td>Bloque <code>catch</code> vacío.</td><td>Oculta la falla y entrega un resultado que parece correcto.</td><td>Registrar, propagar o tratar el error.</td><td>CWE-1069</td></tr><tr><td>Excepciones</td><td>Captura genérica con <code>Exception</code>.</td><td>Atrapa errores no previstos.</td><td>Capturar la excepción específica.</td><td>CWE-396</td></tr><tr><td>Valores de retorno</td><td>Ignorar el resultado de un método.</td><td>La operación no produce efecto, como <code>trim()</code> sobre una cadena inmutable.</td><td>Usar el valor devuelto.</td><td>CWE-252</td></tr><tr><td>Variables</td><td>Variable asignada y no usada.</td><td>Ruido y confusión sobre la intención.</td><td>Eliminarla.</td><td>CWE-563</td></tr><tr><td>Métodos</td><td>Método que nunca se invoca.</td><td>Código basura que debe mantenerse.</td><td>Eliminarlo.</td><td>CWE-561</td></tr><tr><td>Métodos</td><td>Método que reemplaza a un operador.</td><td>Complejidad sin beneficio.</td><td>Usar el operador del lenguaje.</td><td>Mantenibilidad</td></tr><tr><td>Flujo</td><td>Condicional sin llaves.</td><td>Errores al agregar instrucciones.</td><td>Usar llaves siempre.</td><td>Estilo</td></tr><tr><td>Importaciones</td><td>Importación con comodín.</td><td>Ambigüedad de nombres.</td><td>Importar solo lo necesario.</td><td>Estilo</td></tr><tr><td>Constantes</td><td>Valores literales sin nombre.</td><td>Cambios dispersos.</td><td>Constantes con nombre.</td><td>Mantenibilidad</td></tr><tr><td>Seguridad</td><td>Credenciales en el código.</td><td>Exposición del secreto en el repositorio.</td><td>Variables de entorno o gestor de secretos.</td><td>CWE-798</td></tr><tr><td>Seguridad</td><td>Consultas SQL por concatenación.</td><td>Inyección de comandos.</td><td>Consultas parametrizadas.</td><td>CWE-89</td></tr></tbody></table></div>
+<h3>5.2. Corrección sin cambiar el comportamiento esperado</h3>
+<p>La corrección de una mala práctica debe conservar el comportamiento que el requisito establece. En refactorización, la modificación de la estructura del código no altera su resultado observable [10]. Por eso el sistema pide al modelo que no agregue funciones que el requisito no solicita, y comprueba la corrección con las mismas entradas que reprodujeron las fallas.</p>
+<h3>5.3. Complejidad como indicador</h3>
+<p>Además de las reglas anteriores, el sistema calcula la complejidad ciclomática de cada método y la incluye en el informe [8]. Un valor superior a 10 se marca como candidato a división. La medida complementa las reglas, pero no las reemplaza: un método puede tener baja complejidad y malas prácticas.</p></article>
 <article id="propuesta"><h2>6. Propuesta: sistema de auditoría de código generado con IA</h2>
 <p>La solución propuesta es un sistema web que audita un fragmento de código y reúne en un solo informe las tres verificaciones descritas: indicios de generación con IA, errores y vulnerabilidades, y malas prácticas. Lo que se presenta es el diseño del sistema: requisitos, arquitectura y funcionamiento. El software todavía no está construido.</p>
 
@@ -223,7 +254,15 @@ HALLAZGOS ANTERIORES:
 
 CÓDIGO:
 [pegar código]</pre></div>
-<p>La respuesta del modelo no cierra la auditoría. El código corregido se debe compilar y probar con las entradas que reproducían las fallas.</p></article>
+<p>La respuesta del modelo no cierra la auditoría. El código corregido se debe compilar y probar con las entradas que reproducían las fallas.</p><h3>6.9. Correspondencia con las preguntas del laboratorio</h3>
+<p class="cap"><b>Tabla 14.</b> Relación entre las preguntas, los componentes y los resultados</p><div class="tw"><table><thead><tr><th>Pregunta</th><th>Componente</th><th>Técnica</th><th>Resultado en el informe</th><th>Grado de certeza</th></tr></thead><tbody><tr><td>¿Fue generado con IA?</td><td>Módulo de autoría</td><td>Indicios de estilo y prompt 1</td><td>Nivel de indicios, evidencia y explicaciones alternativas</td><td>Estimación</td></tr><tr><td>¿Tiene errores o vulnerabilidades?</td><td>Analizador estático, módulo de errores y entorno aislado</td><td>Reglas, prompt 2 y pruebas con valores límite</td><td>Lista de hallazgos con estado, CWE y entrada que los reproduce</td><td>Evidencia reproducible</td></tr><tr><td>¿Tiene malas prácticas?</td><td>Analizador estático y módulo de prácticas</td><td>Reglas, prompt 3 y complejidad ciclomática</td><td>Lista de malas prácticas y código corregido</td><td>Comparación con criterios definidos</td></tr></tbody></table></div>
+<h3>6.10. Riesgos y medidas</h3>
+<p class="cap"><b>Tabla 15.</b> Riesgos del sistema y medidas de control</p><div class="tw"><table><thead><tr><th>Riesgo</th><th>Descripción</th><th>Medida</th></tr></thead><tbody><tr><td>Ejecución de código no confiable</td><td>El código recibido puede contener instrucciones dañinas.</td><td>Ejecución solo en el entorno aislado, sin red, con límites de tiempo y memoria.</td></tr><tr><td>Fuga de información</td><td>El código enviado al modelo puede contener credenciales o datos propietarios.</td><td>Ocultamiento de credenciales antes del envío y autorización de la organización para el servicio externo.</td></tr><tr><td>Inyección de instrucciones</td><td>La categoría LLM01 de OWASP describe la manipulación del modelo mediante entradas diseñadas [7]. Un comentario del código puede contener órdenes dirigidas al modelo.</td><td>Los prompts indican que el código es el objeto de análisis, y toda respuesta debe tener evidencia verificable.</td></tr><tr><td>Hallazgos inventados</td><td>El modelo puede reportar errores que no existen.</td><td>Estado “por confirmar” y validación de una persona.</td></tr><tr><td>Falsos positivos de autoría</td><td>Una persona puede producir los mismos indicios.</td><td>Redacción como indicios, explicaciones alternativas y uso del nivel solo como apoyo.</td></tr><tr><td>Resultados esperados erróneos</td><td>El modelo propone entradas de prueba con resultados que pueden estar equivocados.</td><td>Confirmación de los resultados esperados por una persona.</td></tr><tr><td>Dependencia del proveedor</td><td>El comportamiento del modelo cambia entre versiones.</td><td>Registro del modelo y de la versión de los prompts en cada auditoría.</td></tr></tbody></table></div>
+<h3>6.11. Evaluación del sistema</h3>
+<p>Una vez construido, el sistema debe evaluarse con un conjunto de códigos de origen y defectos conocidos: programas escritos por personas, programas generados con IA y programas con defectos sembrados. Las métricas propuestas son las siguientes:</p>
+<p class="cap"><b>Tabla 16.</b> Métricas de evaluación propuestas</p><div class="tw"><table><thead><tr><th>Métrica</th><th>Fórmula</th><th>Qué mide</th></tr></thead><tbody><tr><td>Precisión</td><td>VP / (VP + FP)</td><td>Proporción de hallazgos reportados que son reales.</td></tr><tr><td>Exhaustividad</td><td>VP / (VP + FN)</td><td>Proporción de defectos existentes que se detectan.</td></tr><tr><td>F1</td><td>2 · precisión · exhaustividad / (precisión + exhaustividad)</td><td>Equilibrio entre precisión y exhaustividad. Suh y otros reportan 82,55 para su mejor detector de autoría [4].</td></tr><tr><td>Tasa de falsos positivos de autoría</td><td>Códigos humanos marcados con nivel medio o alto / códigos humanos evaluados</td><td>Riesgo de atribuir a la IA un código escrito por una persona.</td></tr><tr><td>Tiempo por auditoría</td><td>Segundos desde la entrada hasta el informe</td><td>Utilidad práctica del sistema.</td></tr></tbody></table></div>
+<p>VP son los verdaderos positivos, FP los falsos positivos y FN los falsos negativos.</p></article>
+
 
 <article id="demo"><h2>7. Demostración</h2>
 <p><b>Requisito:</b> sumar dos enteros y limitar el resultado al intervalo de −100 a 100.</p>
@@ -231,7 +270,7 @@ CÓDIGO:
 <ul>
 <li><b>Lenguaje:</b> Java 21.</li>
 <li><b>Compilación:</b> <code>javac</code> con la opción <code>-Xlint:all</code>.</li>
-<li><b>Asistente de IA:</b> Claude, usado para generar el programa de prueba y aplicar los criterios de los tres prompts.</li></ul>
+<li><b>Asistente de IA:</b> Claude, usado para generar el programa de prueba.</li></ul>
 <h3>7.1. Código analizado</h3><pre><code>import java.util.*;
 
 public class SumaConLimite {
@@ -282,40 +321,22 @@ public class SumaConLimite {
     }
 }</code></pre>
 <h3>7.2. Compilación y ejecución</h3>
-<p>El programa compila con <code>javac -Xlint:all</code> sin advertencias del código.</p>
-<pre><code>Entrada                 Esperado          Obtenido
-40 30                   70                70
-90 50                   100               100
-2147483647 1            100               -100
--2147483648 -1          -100              100
-abc 50                  error de entrada  50
-&quot; 40 &quot; 30               70                30</code></pre>
+<p>El programa compila con <code>javac -Xlint:all</code> sin advertencias del código. Se ejecutó con las entradas definidas en el diseño de pruebas.</p>
+<p class="cap"><b>Tabla 17.</b> Ejecución del programa original</p><div class="tw"><table><thead><tr><th>Entrada</th><th>Esperado</th><th>Obtenido</th><th>Resultado</th></tr></thead><tbody><tr><td>40 30</td><td>70</td><td>70</td><td>Correcto</td></tr><tr><td>90 50</td><td>100</td><td>100</td><td>Correcto</td></tr><tr><td>2147483647 1</td><td>100</td><td>−100</td><td>Falla</td></tr><tr><td>−2147483648 −1</td><td>−100</td><td>100</td><td>Falla</td></tr><tr><td>abc 50</td><td>Error de entrada</td><td>50</td><td>Falla</td></tr><tr><td>&quot; 40 &quot; 30</td><td>70</td><td>30</td><td>Falla</td></tr></tbody></table></div>
 <p>Las dos primeras entradas funcionan. Las otras cuatro fallan sin mostrar ningún mensaje.</p>
 <h3>7.3. Resultado del prompt 1: indicios de IA</h3>
-<p><b>Nivel de indicios: medio.</b></p>
-<ul>
-<li>Todos los nombres y comentarios están en inglés.</li>
-<li>Los comentarios, como <i>Method to add two numbers with a limit</i>, repiten lo que dice el nombre del método.</li>
-<li>Los comentarios prometen leer y limpiar la entrada de forma segura, pero el código no lo cumple.</li>
-<li><code>addOne</code> no tiene relación con el requisito.</li>
-</ul>
+<p class="cap"><b>Tabla 18.</b> Indicios encontrados en el programa original</p><div class="tw"><table><thead><tr><th>Indicio</th><th>Evidencia en el código</th><th>Peso</th></tr></thead><tbody><tr><td>Nombres y comentarios en inglés</td><td>Todo el archivo.</td><td>Bajo</td></tr><tr><td>Comentario que repite el nombre del método</td><td>Línea 8: <i>Method to add two numbers with a limit</i>.</td><td>Medio</td></tr><tr><td>Comentario que promete algo que el código no cumple</td><td>Líneas 24 y 34: se anuncia una lectura segura y una limpieza de la entrada, pero el código ignora el resultado de <code>trim()</code> y captura los errores sin avisar.</td><td>Medio</td></tr><tr><td>Método sin relación con el requisito</td><td>Línea 19: <code>addOne</code>.</td><td>Medio</td></tr></tbody></table></div>
+<p><b>Nivel de indicios: medio</b>, porque existe al menos un indicio de peso medio (Tabla 9).</p>
 <p><b>Explicaciones alternativas:</b> un estudiante o un equipo que programa en inglés podría escribir lo mismo. Con solo el código no se puede probar la autoría.</p>
 <h3>7.4. Resultado del prompt 2: errores y vulnerabilidades</h3>
-<ul>
-<li><b>Desbordamiento en <code>a + b</code> (CWE-190):</b> la suma se calcula en <code>int</code> antes de aplicar el límite, por lo que el signo se invierte en los valores extremos.</li>
-<li><b>Resultado de <code>trim()</code> ignorado (CWE-252):</b> las cadenas de Java son inmutables. La entrada con espacios no se limpia, no se puede convertir y se reemplaza por 0.</li>
-<li><b>Bloque <code>catch</code> vacío y genérico (CWE-1069 y CWE-396):</b> una entrada no válida se convierte en 0 sin avisar, y el programa entrega un resultado que parece correcto.</li>
-</ul>
+<p class="cap"><b>Tabla 19.</b> Hallazgos de errores y vulnerabilidades</p><div class="tw"><table><thead><tr><th>Hallazgo</th><th>Ubicación</th><th>CWE</th><th>Entrada que lo reproduce</th><th>Esperado y obtenido</th><th>Estado</th></tr></thead><tbody><tr><td>Desbordamiento: la suma se calcula en <code>int</code> antes de aplicar el límite y el signo se invierte en los extremos.</td><td>Línea 10, <code>addWithLimit</code></td><td>CWE-190</td><td>2147483647 1</td><td>100 y −100</td><td>Confirmado</td></tr><tr><td>Resultado de <code>trim()</code> ignorado: las cadenas de Java son inmutables, la entrada no se limpia, no se puede convertir y se reemplaza por 0.</td><td>Línea 37, <code>cleanInput</code></td><td>CWE-252</td><td>&quot; 40 &quot; 30</td><td>70 y 30</td><td>Confirmado</td></tr><tr><td>Bloque <code>catch</code> vacío y genérico: una entrada no válida se convierte en 0 sin avisar.</td><td>Líneas 29 y 30, <code>parseNumber</code></td><td>CWE-396 y CWE-1069</td><td>abc 50</td><td>Error de entrada y 50</td><td>Confirmado</td></tr></tbody></table></div>
 <h3>7.5. Resultado del prompt 3: malas prácticas</h3>
-<ul>
-<li><code>addOne</code> nunca se invoca y reemplaza al operador <code>++</code>: es código muerto e innecesario (CWE-561). Se elimina.</li>
-<li><code>unusedMessage</code> recibe un valor que no se usa (CWE-563). Se elimina.</li>
-<li>La comprobación de nulo en <code>cleanInput</code> no se necesita con las llamadas actuales, y el método no cumple su propósito. Se reemplaza por <code>texto.trim()</code> al convertir.</li>
-<li>Los <code>if</code> sin llaves facilitan errores al modificar el código. El límite se expresa con <code>Math.max</code> y <code>Math.min</code>.</li>
-<li>Los comentarios redundantes se eliminan y los nombres expresan la intención.</li>
-<li>El programa completaba con 0 los argumentos faltantes. Ahora exige dos argumentos.</li>
-</ul>
-<h3>7.6. Código corregido</h3><pre><code>public class SumaConLimite {
+<p class="cap"><b>Tabla 20.</b> Malas prácticas y su corrección</p><div class="tw"><table><thead><tr><th>Mala práctica</th><th>Ubicación</th><th>Referencia</th><th>Corrección</th></tr></thead><tbody><tr><td><code>addOne</code> nunca se invoca y reemplaza al operador <code>++</code>.</td><td>Líneas 19 a 22</td><td>CWE-561</td><td>Se elimina.</td></tr><tr><td><code>unusedMessage</code> recibe un valor que no se usa.</td><td>Línea 43</td><td>CWE-563</td><td>Se elimina.</td></tr><tr><td>La comprobación de nulo en <code>cleanInput</code> no se necesita con las llamadas actuales y el método no cumple su propósito.</td><td>Líneas 35 a 40</td><td>CWE-252</td><td>Se reemplaza por <code>texto.trim()</code> al convertir.</td></tr><tr><td>Los <code>if</code> sin llaves facilitan errores al modificar el código.</td><td>Líneas 11 a 14</td><td>Estilo</td><td>El límite se expresa con <code>Math.max</code> y <code>Math.min</code>.</td></tr><tr><td>Importación con comodín que no se usa.</td><td>Línea 1</td><td>Estilo</td><td>Se elimina.</td></tr><tr><td>Los argumentos faltantes se completan con 0.</td><td>Líneas 44 y 45</td><td>Validación de entradas</td><td>Se exigen dos argumentos.</td></tr><tr><td>Comentarios redundantes y nombres que no expresan la intención.</td><td>Todo el archivo</td><td>Mantenibilidad</td><td>Se eliminan los comentarios y se usan nombres descriptivos.</td></tr></tbody></table></div>
+<h3>7.6. Complejidad ciclomática</h3>
+<p>La complejidad se contó manualmente según el criterio de la sección 2.6.</p>
+<p class="cap"><b>Tabla 21.</b> Complejidad ciclomática por método</p><div class="tw"><table><thead><tr><th>Función</th><th>Original</th><th>Corregido</th></tr></thead><tbody><tr><td>Cálculo de la suma (<code>addWithLimit</code> y <code>sumarConLimite</code>)</td><td>3</td><td>1</td></tr><tr><td>Incremento (<code>addOne</code>)</td><td>1</td><td>Eliminado</td></tr><tr><td>Lectura de la entrada (<code>parseNumber</code> y <code>leerEntero</code>)</td><td>2</td><td>1</td></tr><tr><td>Limpieza de la entrada (<code>cleanInput</code>)</td><td>2</td><td>Eliminado</td></tr><tr><td><code>main</code></td><td>3</td><td>3</td></tr></tbody></table></div>
+<p>Ningún método supera el valor 10, de modo que la complejidad no genera hallazgos en este programa. Los defectos encontrados son de otro tipo, lo que muestra que la medida no reemplaza a las demás verificaciones.</p>
+<h3>7.7. Código corregido</h3><pre><code>public class SumaConLimite {
 
     private static final int LIMITE_MAXIMO = 100;
     private static final int LIMITE_MINIMO = -100;
@@ -343,24 +364,36 @@ abc 50                  error de entrada  50
         }
     }
 }</code></pre>
-<h3>7.7. Comprobación de la corrección</h3>
-<pre><code>Entrada                 Obtenido
-40 30                   Resultado: 70
-90 50                   Resultado: 100
-2147483647 1            Resultado: 100
--2147483648 -1          Resultado: -100
-abc 50                  Entrada no válida: For input string: &quot;abc&quot;
-&quot; 40 &quot; 30               Resultado: 70</code></pre>
-<p>El código corregido compila sin advertencias y responde como se esperaba en las seis entradas. Esto demuestra la corrección de los casos probados, no la ausencia de cualquier otro error.</p>
-<h3>7.8. Conclusión</h3>
-<p>El sistema de auditoría propuesto reúne en un solo procedimiento la estimación de autoría, la búsqueda de errores y la revisión de malas prácticas. Que un programa compile y funcione con entradas comunes no demuestra su calidad. La autoría solo se puede estimar a partir de indicios. Los errores se demuestran con pruebas reproducibles, y las malas prácticas se identifican al comparar el código con criterios definidos. La IA sirve como apoyo en la revisión, y sus hallazgos deben comprobarse.</p></article>
-
-<article id="referencias"><h2>8. Referencias</h2>
+<ul>
+<li>La suma se calcula en <code>long</code>, por lo que no desborda.</li>
+<li>El límite se expresa con <code>Math.max</code> y <code>Math.min</code>, sin condicionales.</li>
+<li>La limpieza de la entrada se hace al convertir, con <code>texto.trim()</code>.</li>
+<li>Se captura <code>NumberFormatException</code> y se informa el error por la salida de errores, con código de salida 1.</li>
+<li>Se exigen dos argumentos.</li></ul>
+<h3>7.8. Comprobación de la corrección</h3>
+<p class="cap"><b>Tabla 22.</b> Ejecución del programa corregido</p><div class="tw"><table><thead><tr><th>Entrada</th><th>Esperado</th><th>Obtenido</th><th>Resultado</th></tr></thead><tbody><tr><td>40 30</td><td>70</td><td>70</td><td>Correcto</td></tr><tr><td>90 50</td><td>100</td><td>100</td><td>Correcto</td></tr><tr><td>2147483647 1</td><td>100</td><td>100</td><td>Correcto</td></tr><tr><td>−2147483648 −1</td><td>−100</td><td>−100</td><td>Correcto</td></tr><tr><td>abc 50</td><td>Error de entrada</td><td>Entrada no válida: For input string: “abc”</td><td>Correcto</td></tr><tr><td>&quot; 40 &quot; 30</td><td>70</td><td>70</td><td>Correcto</td></tr></tbody></table></div>
+<p>El código corregido compila sin advertencias y responde como se esperaba en las seis entradas. Esto demuestra la corrección de los casos probados, no la ausencia de cualquier otro error.</p></article>
+<article id="conclusiones"><h2>8. Conclusiones</h2>
+<ol>
+<li>Que un programa compile y funcione con entradas comunes no demuestra su calidad. El programa de prueba compiló sin advertencias y falló en cuatro de las seis entradas ejecutadas.</li>
+<li>La autoría con IA solo se puede estimar a partir de indicios. Por eso el sistema entrega un nivel de indicios con su evidencia y sus explicaciones alternativas, y no un veredicto. Los detectores automáticos evaluados en la literatura también se equivocan [4].</li>
+<li>Los errores y las vulnerabilidades se demuestran con pruebas reproducibles o con una regla conocida. Las respuestas del modelo de IA son hipótesis hasta que se confirman.</li>
+<li>Las malas prácticas se identifican al comparar el código con criterios definidos, y su corrección debe conservar el comportamiento que establece el requisito.</li>
+<li>La arquitectura propuesta separa la interfaz, la lógica, los motores de análisis, el servicio de IA, el entorno de ejecución aislado y los datos. Esa separación permite reemplazar un componente sin rediseñar los demás y mantener una validación humana al final.</li>
+<li>La solución es un diseño. Su precisión debe medirse con las métricas de la sección 6.11 una vez construida, y la demostración con un único programa en Java no sustituye esa evaluación.</li></ol></article>
+<article id="referencias"><h2>9. Referencias</h2>
 <ol>
 <li>Pearce, H., Ahmad, B., Tan, B., Dolan-Gavitt, B. y Karri, R. (2021). <i>Asleep at the Keyboard? Assessing the Security of GitHub Copilot’s Code Contributions</i>. <a href="https://arxiv.org/abs/2108.09293">arxiv.org/abs/2108.09293</a></li>
 <li>MITRE. <i>Common Weakness Enumeration</i>. <a href="https://cwe.mitre.org/">cwe.mitre.org</a></li>
 <li>ISO/IEC 25010:2023. <i>Product quality model</i>. <a href="https://www.iso.org/standard/78176.html">iso.org/standard/78176.html</a></li>
 <li>Suh, H., Tafreshipour, M., Li, J., Bhattiprolu, A. y Ahmed, I. (2025). <i>An Empirical Study on Automatically Detecting AI-Generated Source Code: How Far Are We?</i> ICSE 2025. <a href="https://arxiv.org/abs/2411.04299">arxiv.org/abs/2411.04299</a></li>
+<li>Perry, N., Srivastava, M., Kumar, D. y Boneh, D. (2023). <i>Do Users Write More Insecure Code with AI Assistants?</i> ACM CCS 2023. <a href="https://arxiv.org/abs/2211.03622">arxiv.org/abs/2211.03622</a></li>
+<li>OWASP Foundation. <i>OWASP Top 10:2021</i>. <a href="https://owasp.org/Top10/2021/">owasp.org/Top10/2021</a></li>
+<li>OWASP GenAI Security Project. <i>LLM01: Prompt Injection</i>. <a href="https://genai.owasp.org/llm01/">genai.owasp.org/llm01</a></li>
+<li>McCabe, T. J. (1976). A Complexity Measure. <i>IEEE Transactions on Software Engineering</i>, SE-2(4), 308–320.</li>
+<li>SonarSource. <i>SonarQube documentation: Rules overview</i>. <a href="https://docs.sonarsource.com/sonarqube-server/10.7/user-guide/rules/overview">docs.sonarsource.com</a></li>
+<li>Fowler, M. (2018). <i>Refactoring: Improving the Design of Existing Code</i> (2.ª ed.). Addison-Wesley.</li>
+<li>Cunningham, W. (1992). The WyCash Portfolio Management System. <i>OOPSLA ’92, Experience Report</i>.</li>
 </ol></article>
 </main>
 <script>
