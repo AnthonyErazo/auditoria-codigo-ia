@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditor de código</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",Arial,sans-serif;background:#f4f4f4;color:#222}
+header{background:#6e1423;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{margin:0;font-size:20px}header a{color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px 24px;max-width:1300px;margin:auto}
+@media(max-width:850px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:#fff;border:1px solid #ddd;padding:16px}label{display:block;font-weight:600;margin-bottom:4px}
+textarea,input[type=text]{width:100%;border:1px solid #bbb;padding:8px;font:13px/1.5 Consolas,monospace}textarea{height:430px;white-space:pre;margin-bottom:10px}input{margin-bottom:12px}
+button{border:1px solid #6e1423;background:#fff;color:#6e1423;padding:7px 14px;cursor:pointer;margin:0 6px 6px 0;font:inherit}button.p{background:#6e1423;color:#fff}button:disabled{opacity:.4;cursor:default}
+.res{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.res div{border:1px solid #ddd;padding:8px;text-align:center}.res b{display:block;font-size:22px;color:#6e1423;text-transform:capitalize}
+h2{font-size:16px;margin:18px 0 6px}li{margin-bottom:8px}.cwe{color:#666;font-size:13px}.nota{color:#666;font-size:13px}
+</style></head><body>
+<header><h1>Auditor de código</h1><a href="index.html">Informe de la solución</a></header>
+<main><section>
+<label for="req">Requisito del programa</label><input type="text" id="req" placeholder="Qué debe hacer el programa">
+<label for="src">Código Java</label><textarea id="src" spellcheck="false" placeholder="Pega aquí el código"></textarea>
+<input type="file" id="file" accept=".java,.txt" aria-label="Abrir archivo">
+<button class="p" id="run">Auditar</button><button id="ex">Cargar ejemplo</button>
+<p class="nota">El análisis se hace en tu navegador. La aplicación no envía el código a ningún servidor.</p>
+</section><section>
+<div id="out" aria-live="polite"><p>Pega el código y presiona <b>Auditar</b>.</p></div>
+<h2>Revisión complementaria con IA</h2><p class="nota">Copia cada prompt en un asistente de IA. En el tercero, agrega las respuestas de los dos primeros.</p>
+<button data-p="0" disabled>Copiar prompt 1</button><button data-p="1" disabled>Copiar prompt 2</button><button data-p="2" disabled>Copiar prompt 3</button>
+<button id="down" disabled>Descargar informe</button>
+<textarea id="vista" hidden style="height:180px;white-space:pre-wrap" aria-label="Texto del prompt"></textarea>
+</section></main>
+<script>
+
+// Motor de reglas para código Java. Trabaja sobre texto: no compila ni ejecuta.
+function limpiar(src){const com=[];const code=src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g,(m,i)=>{
+if(m[0]=='/'){com.push({t:m.replace(/^\/[\/*]+|\*+\/$/g,'').trim(),i,fin:i+m.length});return m.replace(/[^\n]/g,' ')}return m[0]+m.slice(1,-1).replace(/./g,'_')+m[0]});return{code,com}}
+function auditar(src){
+const{code,com}=limpiar(src),err=[],mal=[],ind=[];
+const linea=i=>src.slice(0,i).split('\n').length;
+const add=(l,i,t,cwe,s)=>l.push({linea:linea(i),titulo:t,cwe,sug:s});
+const cada=(re,fn,txt=code)=>{for(const m of txt.matchAll(re))fn(m)};
+const veces=n=>(code.match(new RegExp('\\b'+n+'\\b','g'))||[]).length;
+cada(/catch\s*\([^)]*\)\s*\{\s*\}/g,m=>add(err,m.index,'Bloque catch vacío','CWE-1069','Registrar o informar el error.'));
+cada(/catch\s*\(\s*(?:final\s+)?(?:Exception|Throwable)\b/g,m=>add(err,m.index,'Captura genérica de excepciones','CWE-396','Capturar la excepción específica.'));
+cada(/^[ \t]*[a-z]\w*\.(trim|strip|replace|replaceAll|toUpperCase|toLowerCase|substring|concat)\(.*\)\s*;/gm,m=>add(err,m.index,'Se ignora el resultado de '+m[1]+'()','CWE-252','Si el objeto es un String, asignar o devolver el resultado.'));
+cada(/\bint\s+\w+\s*=\s*([a-zA-Z_]\w*)\s*[+*]\s*([a-zA-Z_]\w*)\s*;/g,m=>{if([m[1],m[2]].every(v=>new RegExp('\\bint\\s+'+v+'\\b').test(code)))add(err,m.index,'Posible desbordamiento en una operación entre int','CWE-190','Operar en long o usar Math.addExact / Math.multiplyExact.')});
+cada(/[\w)\]]\s*[=!]=\s*"|"_*"\s*[=!]=/g,m=>add(err,m.index,'Comparación de cadenas con == o !=','CWE-597','Usar equals().'));
+cada(/\b\w*(?:password|passwd|clave|secret|token|apikey)\w*\s*=\s*"_+"/gi,m=>add(err,m.index,'Credencial escrita en el código','CWE-798','Leerla desde una configuración protegida.'));
+cada(/"\s*(?:SELECT|INSERT|UPDATE|DELETE)\b(?:\\.|[^"\\\n])*"\s*\+\s*[a-zA-Z_]/gi,m=>add(err,m.index,'Consulta SQL armada por concatenación','CWE-89','Usar PreparedStatement con parámetros.'),src);
+const metodos=[...code.matchAll(/^[ \t]*(?:(?:public|private|protected|static|final)\s+)+[\w<>\[\]]+\s+(\w+)\s*\([^)]*\)[^{;]*\{/gm)];
+for(const m of metodos)if(m[1]!='main'&&veces(m[1])==1)add(mal,m.index,'El método '+m[1]+' no se usa en el código analizado','CWE-561','Eliminarlo si tampoco se usa desde otros archivos.');
+cada(/^[ \t]+(?:final\s+)?(?:int|long|double|float|boolean|char|String|var)\s+(\w+)\s*=[^;]*;/gm,m=>{if(veces(m[1])==1)add(mal,m.index,'La variable '+m[1]+' no se usa','CWE-563','Eliminarla.')});
+cada(/\bif\s*\(/g,m=>{let i=m.index+m[0].length,n=1;while(i<code.length&&n){if(code[i]=='(')n++;if(code[i]==')')n--;i++}const r=code.slice(i).trimStart();if(!r.startsWith('{'))add(mal,m.index,'if sin llaves',null,'Usar llaves.');else if(/^\{\s*\}/.test(r))add(mal,m.index,'Bloque if vacío',null,'Eliminarlo o completar la lógica.')});
+cada(/^\s*import\s+[\w.]+\.\*\s*;/gm,m=>add(mal,m.index+m[0].indexOf('import'),'Importación con comodín',null,'Importar solo las clases usadas.'));
+cada(/\.printStackTrace\s*\(/g,m=>add(mal,m.index,'Uso de printStackTrace()',null,'Registrar el error con un logger.'));
+// Indicios de autoría: heurísticas propias, no validadas
+const en=/(add|get|set|parse|clean|input|result|value|message|first|second|total|number|limit|process|user|data|check|calculate)/i;
+const nombres=[...new Set([...code.matchAll(/\b(?:int|long|double|String|boolean|void|var)\s+([a-zA-Z_]\w*)/g)].map(m=>m[1]))];
+const ing=nombres.filter(n=>n!='main'&&en.test(n));
+if(nombres.length>=3&&ing.length/nombres.length>=0.5)ind.push('Nombres mayormente en inglés: '+ing.slice(0,6).join(', ')+'.');
+const gen=com.filter(c=>/^(this )?(method|function|helper)\b|^(método|función|metodo|funcion) (para|que)\b/i.test(c.t));
+if(gen.length>=2)ind.push(gen.length+' comentarios con una fórmula repetida (por ejemplo, "'+gen[0].t+'").');
+const prop=metodos.filter(m=>m[1]!='main');
+const doc=prop.filter(m=>com.some(c=>c.fin<=m.index+m[0].length&&/^\s*$/.test(src.slice(c.fin,m.index))));
+if(prop.length>=3&&doc.length==prop.length)ind.push('Todos los métodos tienen un comentario previo, con estilo muy uniforme.');
+if(com.some(c=>/\p{Extended_Pictographic}/u.test(c.t)))ind.push('Emojis en los comentarios.');
+if(com.some(c=>/(\.\.\.|…)\s*(rest|resto)|your code here|tu código aquí|as an ai|here'?s the|aquí tienes/i.test(c.t)))ind.push('Texto propio de una respuesta de asistente dentro de un comentario.');
+const nivel=ind.length>=4?'alto':ind.length>=2?'medio':'bajo';
+const ord=a=>a.sort((x,y)=>x.linea-y.linea);
+return{nivel,indicios:ind,errores:ord(err),malas:ord(mal)}}
+
+const PROMPTS=["Actúa como revisor de código. Analiza el código que aparece al final y estima si presenta indicios de haber sido generado con inteligencia artificial.\n\nRevisa estos criterios:\n1. Idioma y uniformidad de los nombres de variables, métodos y comentarios.\n2. Comentarios que solo repiten lo que la línea o el método ya expresan.\n3. Comentarios o nombres que prometen algo que el código no cumple.\n4. Estructura genérica o de plantilla, sin relación con el contexto del problema.\n5. Métodos, validaciones o variables que no aportan al requisito.\n\nReglas:\n- Por cada indicio cita la línea y explica por qué cuenta.\n- Indica también las explicaciones alternativas por las que una persona escribiría lo mismo.\n- No afirmes la autoría como un hecho. Clasifica los indicios como bajos, medios o altos.\n\nCÓDIGO:\n[pegar código]", "Actúa como revisor de calidad y seguridad. El requisito del programa es: [describir requisito].\n\nBusca errores y vulnerabilidades en el código que aparece al final:\n1. Valores límite y desbordamiento de tipos.\n2. Referencias nulas y variables sin inicializar.\n3. Excepciones capturadas de forma genérica, vacías o sin registro.\n4. Valores de retorno ignorados.\n5. Validación de las entradas.\n6. Rutas sin retorno, condiciones imposibles y código inalcanzable.\n\nPor cada hallazgo indica: línea, descripción, identificador CWE si corresponde, entrada que reproduce la falla, resultado esperado y resultado obtenido.\nSi no puedes dar una entrada o una razón verificable, márcalo como \"por confirmar\".\nNo consideres que el código es correcto solo porque compila.\n\nCÓDIGO:\n[pegar código]", "Actúa como revisor de buenas prácticas del lenguaje del código que aparece al final. Usa también los hallazgos de las revisiones anteriores.\n\nIdentifica malas prácticas, aunque no produzcan un error:\n1. Código basura: métodos sin uso, métodos que reemplazan a un operador, variables sin uso y clases que no aportan valor.\n2. Comprobaciones redundantes y nombres que confunden.\n3. Manejo de excepciones.\n4. Constantes, visibilidad, formato y comentarios.\n\nPor cada mala práctica indica: línea, principio que incumple y buena práctica que la reemplaza.\nDespués entrega el código corregido, sin agregar funciones que el requisito no pide.\nAl final lista las entradas con las que se debe comprobar la corrección.\n\nHALLAZGOS ANTERIORES:\n[pegar resultados del prompt 1 y 2]\n\nCÓDIGO:\n[pegar código]"],EJEMPLO="import java.util.*;\n\npublic class SumaConLimite {\n\n    static final int MAX = 100;\n    static final int MIN = -100;\n\n    // Method to add two numbers with a limit\n    public static int addWithLimit(int a, int b) {\n        int result = a + b;\n        if (result > MAX)\n            return MAX;\n        if (result < MIN)\n            return MIN;\n        return result;\n    }\n\n    // Method to increment a value by one\n    public static int addOne(int j) {\n        j++;\n        return j;\n    }\n\n    // Method to parse user input safely\n    public static int parseNumber(String input) {\n        int value = 0;\n        try {\n            value = Integer.parseInt(input);\n        } catch (Exception e) {\n        }\n        return value;\n    }\n\n    // Method to clean user input\n    public static String cleanInput(String input) {\n        if (input != null) {\n            input.trim();\n        }\n        return input;\n    }\n\n    public static void main(String[] args) {\n        String unusedMessage = \"Processing...\";\n        String first = cleanInput(args.length > 0 ? args[0] : \"0\");\n        String second = cleanInput(args.length > 1 ? args[1] : \"0\");\n        int total = addWithLimit(parseNumber(first), parseNumber(second));\n        System.out.println(\"Result: \" + total);\n    }\n}\n";
+const $=s=>document.querySelector(s),esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let R=null,codigo='',req='';
+function activar(v){document.querySelectorAll('[data-p],#down').forEach(b=>b.disabled=!v)}
+function lista(a){return a.length?'<ul>'+a.map(h=>`<li><b>Línea ${h.linea}:</b> ${esc(h.titulo)}${h.cwe?` <span class="cwe">(${h.cwe})</span>`:''}<br>${esc(h.sug)}</li>`).join('')+'</ul>':'<p>Las reglas no encontraron hallazgos.</p>'}
+function ejecutar(){codigo=$('#src').value;req=$('#req').value.trim();$('#vista').hidden=true;
+if(!codigo.trim()){R=null;activar(false);$('#out').innerHTML='<p>No hay código para analizar.</p>';return}
+R=auditar(codigo);activar(true);
+$('#out').innerHTML=`<div class="res"><div><b>${R.nivel}</b>indicios de IA</div><div><b>${R.errores.length}</b>errores y riesgos</div><div><b>${R.malas.length}</b>malas prácticas</div></div>
+<h2>Indicios de generación con IA</h2>${R.indicios.length?'<ul>'+R.indicios.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>':'<p>Las reglas no encontraron indicios.</p>'}<p class="nota">Los indicios no prueban la autoría.</p>
+<h2>Errores y vulnerabilidades</h2>${lista(R.errores)}<h2>Malas prácticas</h2>${lista(R.malas)}
+<p class="nota">Es una revisión por reglas de texto para Java: puede omitir problemas o marcar casos correctos. No encontrar hallazgos no demuestra que el código esté libre de errores. Cada hallazgo se comprueba con pruebas.</p>`}
+function texto(){const f=a=>a.length?a.map(h=>`- Línea ${h.linea}: ${h.titulo}${h.cwe?' ('+h.cwe+')':''}. ${h.sug}`).join('\n'):'- Sin hallazgos de las reglas';
+return `INFORME DE AUDITORÍA\nRequisito: ${req||'no indicado'}\n\nIndicios de generación con IA: ${R.nivel} (no prueban la autoría)\n${R.indicios.map(i=>'- '+i).join('\n')}\n\nErrores y vulnerabilidades\n${f(R.errores)}\n\nMalas prácticas\n${f(R.malas)}\n\nRevisión por reglas de texto para Java. No reemplaza las pruebas.\n`}
+$('#run').onclick=ejecutar;
+$('#ex').onclick=()=>{$('#src').value=EJEMPLO;$('#req').value='Sumar dos enteros y limitar el resultado entre -100 y 100';ejecutar()};
+$('#file').onchange=async e=>{const f=e.target.files[0];if(f){$('#src').value=await f.text();ejecutar()}};
+$('#src').oninput=$('#req').oninput=()=>{activar(false);$('#vista').hidden=true};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const n=+b.dataset.p;let t=PROMPTS[n].replace('[describir requisito]',()=>req||'no indicado').replace('[pegar resultados del prompt 1 y 2]',()=>'Hallazgos del software:\n'+texto()+'\n[agregar respuestas de los prompts 1 y 2]').replace('[pegar código]',()=>codigo);
+const v=$('#vista');v.value=t;v.hidden=false;const o=b.textContent;const sel=()=>{v.select();b.textContent='Presiona Ctrl+C'};
+const fin=()=>setTimeout(()=>b.textContent=o,2000);try{navigator.clipboard.writeText(t).then(()=>{b.textContent='Copiado';fin()},()=>{sel();fin()})}catch(e){sel();fin()}});
+$('#down').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([texto()],{type:'text/plain;charset=utf-8'}));a.download='informe-auditoria.txt';a.click();URL.revokeObjectURL(a.href)};
+</script></body></html>
